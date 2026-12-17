@@ -57,13 +57,11 @@ core/
   rag_engine.py          retrieval + answer generation with sources
   export.py              Markdown / JSON / text export
 utils/audio_processor.py validation, download, conversion, chunking
-tests/unit/              fast, fully mocked tests
-tests/integration/       optional tests using real models and APIs
 ```
 
 ## Technologies
 
-Python 3.10+, FFmpeg, yt-dlp, openai-whisper (PyTorch), Sarvam AI API, Mistral (via LangChain), ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), Streamlit, pytest.
+Python 3.10+, FFmpeg, yt-dlp, openai-whisper (PyTorch), Sarvam AI API, Mistral (via LangChain), ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), Streamlit.
 
 ## Installation
 
@@ -128,16 +126,6 @@ Pick the model in the Streamlit sidebar, with `--whisper-model` on the CLI, or v
 | `turbo` / `large-v3-turbo` | ~6 GB | Near-large accuracy, faster |
 
 `.en` variants of `tiny`-`medium` are English-only and slightly more accurate for English. With `WHISPER_DEVICE=auto` a CUDA GPU is used when available, otherwise the CPU. Loaded models are cached for the lifetime of the process.
-
-## Tests
-
-```bash
-pip install -r requirements-dev.txt
-pytest                      # unit tests: no network, API keys, or model downloads
-pytest -m integration       # optional tests with real models/APIs (see tests/integration)
-```
-
-Unit tests mock Whisper, Mistral, Sarvam, yt-dlp, and the embedding model. Tests that need FFmpeg are skipped automatically if it is not installed.
 
 ## Known limitations
 
