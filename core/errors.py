@@ -30,7 +30,35 @@ class EmptyTranscriptError(TranscriptionError):
 
 
 class LLMError(VideoAgentError):
-    """A call to the language-model API failed."""
+    """A call to a language model failed."""
+
+
+class LLMAuthError(LLMError):
+    """The API key was rejected (HTTP 401/403)."""
+
+
+class LLMBillingError(LLMError):
+    """The account has no credit (HTTP 402)."""
+
+
+class LLMRateLimitError(LLMError):
+    """Rate limit or quota exhausted (HTTP 429)."""
+
+
+class ModelNotFoundError(LLMError):
+    """The model does not exist, was retired, or is not downloaded."""
+
+
+class ProviderUnavailableError(LLMError):
+    """The provider could not be reached or returned a server error."""
+
+
+class LLMMemoryError(LLMError):
+    """The local machine cannot fit the model in memory."""
+
+
+class LLMResponseError(LLMError):
+    """The model returned an empty or unusable response."""
 
 
 class VectorStoreError(VideoAgentError):

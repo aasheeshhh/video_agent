@@ -25,10 +25,13 @@ def to_json(result: MeetingResult) -> str:
     payload = {
         "meeting_id": result.meeting_id,
         "title": result.title,
+        "provider": result.provider,
+        "model": result.model,
         "summary": result.summary,
         "action_items": result.action_items,
         "key_decisions": result.key_decisions,
         "open_questions": result.open_questions,
+        "analysis": result.analysis.model_dump() if result.analysis else None,
         "transcript": [
             {**asdict(segment), "timestamp": format_timestamp(segment.start)}
             for segment in result.transcript.segments

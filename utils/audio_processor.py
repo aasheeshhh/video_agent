@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import yt_dlp
 
 from core.config import DEFAULT_CHUNK_MINUTES, MAX_CHUNK_MINUTES
+from core.models import ProgressCallback
 from core.errors import (
     AudioProcessingError,
     ConfigurationError,
@@ -123,7 +124,7 @@ def probe_duration(media_path: Path) -> float:
     return duration
 
 
-def download_youtube_audio(url: str, output_dir: Path) -> Path:
+def download_youtube_audio(url: str, output_dir: Path, progress: ProgressCallback | None = None) -> Path:
     """Download the best audio stream of a single video into `output_dir`."""
     options = {
         "format": "bestaudio/best",
@@ -134,6 +135,13 @@ def download_youtube_audio(url: str, output_dir: Path) -> Path:
         "quiet": True,
         "no_warnings": True,
     }
+
+    def on_download(status: dict) -> None:
+        total = status.get("total_bytes") or status.get("total_bytes_estimate")
+        if progress and total and status.get("status") == "downloading":
+            progress(min(status.get("downloaded_bytes", 0) / total, 1.0) * 0.8, "Downloading audio")
+
+    options["progress_hooks"] = [on_download]
     try:
         with yt_dlp.YoutubeDL(options) as downloader:
             info = downloader.extract_info(url, download=True)
@@ -201,21 +209,25 @@ def process_input(
     source: str,
     work_dir: Path,
     chunk_minutes: float = DEFAULT_CHUNK_MINUTES,
+    progress: ProgressCallback | None = None,
 ) -> list[AudioChunk]:
     """Turn a YouTube URL or local media path into validated WAV chunks in `work_dir`."""
     source = source.strip()
     if not source:
         raise InvalidInputError("Please provide a YouTube URL or a local file path.")
     validate_chunk_minutes(chunk_minutes)
+    _require_ffmpeg()  # before downloading anything
 
     if is_url(source):
         logger.info("Downloading audio from URL")
-        media_path = download_youtube_audio(validate_url(source), work_dir)
+        media_path = download_youtube_audio(validate_url(source), work_dir, progress)
     else:
         media_path = validate_local_file(source)
 
     probe_duration(media_path)
     logger.info("Converting and chunking audio")
+    if progress:
+        progress(0.85, "Processing audio with FFmpeg")
     chunks = convert_and_chunk(media_path, work_dir, chunk_minutes)
     logger.info("Audio ready: %d chunk(s)", len(chunks))
     return chunks

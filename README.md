@@ -1,138 +1,120 @@
 # Video Agent
 
-Turn a YouTube video or a local audio/video recording into a timestamped transcript, a structured summary, action items, key decisions, open questions, and a chat you can use to ask questions about it.
+Turn a YouTube video or a local recording into a timestamped transcript, summary, action items,
+decisions, open questions, and a chat about its content, using a cloud or a local LLM.
 
 ## Features
 
-- **Input:** YouTube URL or local audio/video file (`.wav .mp3 .m4a .aac .flac .ogg .opus .wma .mp4 .mkv .mov .avi .webm .flv .m4v`).
-- **Transcription:** local [OpenAI Whisper](https://github.com/openai/whisper) with a selectable model size and CPU/GPU device (English), or [Sarvam AI](https://www.sarvam.ai/) for Hinglish (translated to English).
-- **Analysis (Mistral):** title, Markdown summary (overview + key points), action items, key decisions, open questions. Long transcripts are handled with hierarchical map-reduce, so nothing is truncated.
-- **Q&A (RAG):** ask questions about the recording; answers cite the transcript excerpts (with time ranges) they are based on.
-- **Export:** Markdown report, plain-text transcript, JSON with per-segment timestamps.
-- **Interfaces:** Streamlit web app and a command-line interface.
-- **Robustness:** input validation, friendly error messages, retries for Sarvam, temporary audio always cleaned up, and one isolated vector collection per meeting.
+- YouTube URL, video file, or audio file input; FFmpeg processing.
+- Local Whisper transcription (English) or Sarvam AI (Hinglish, translated to English).
+- Google Gemini, Groq, OpenRouter, or Ollama, selectable in the UI and CLI. No silent fallback.
+- Validated structured output, map-reduce for long transcripts, one analysis pass per section.
+- Q&A with source timestamps and follow-up context; one ChromaDB collection per recording.
+- Markdown, JSON, and transcript exports.
+
+## Screenshots
+
+_Placeholder: Analyze page._ · _Placeholder: Results page._ · _Placeholder: Ask your video._
 
 ## Architecture
 
 ```
- YouTube URL / file
-        |
-        v
- utils/audio_processor.py   validate -> download (yt-dlp) -> ffmpeg: 16 kHz mono WAV chunks
-        |
-        v
- core/transcriber.py        Whisper (local) or Sarvam (remote) -> timed segments
-        |
-        v
- core/pipeline.py           orchestrates the steps, reports progress
-   |-- core/summarizer.py   title + summary          \
-   |-- core/extractor.py    actions/decisions/questions  >-- core/llm.py (Mistral, map-reduce)
-   '-- core/vector_store.py -> core/rag_engine.py   ChromaDB collection per meeting + Q&A
-        |
-        v
- app.py (Streamlit)  /  main.py (CLI)
+URL/file -> utils/audio_processor -> core/transcriber -> core/pipeline -> exports
+                                                             |
+                               core/llm (BaseLLMProvider) <--+--> core/vector_store + rag_engine
+                               Gemini | Groq | OpenRouter | Ollama
 ```
 
-The UI contains no processing logic: both `app.py` and `main.py` call `core.pipeline.run_pipeline`.
-
-### Meeting isolation
-
-Each transcript is indexed in its own Chroma collection named `meeting_<sha256-prefix of the transcript>`. Different meetings never share a collection, and re-processing the same transcript reuses its collection instead of adding duplicate chunks. Chunks keep `meeting_id`, `chunk_id`, `chunk_index`, `start_seconds`, and `end_seconds` as metadata.
-
-## Project structure
-
 ```
-app.py                   Streamlit UI
-main.py                  CLI
-core/
-  config.py              settings from environment / .env (single source of truth)
-  errors.py              user-facing exception hierarchy
-  models.py              Segment, Transcript, timestamp formatting
-  pipeline.py            end-to-end orchestration
-  transcriber.py         Whisper + Sarvam
-  llm.py                 Mistral client, error mapping, map-reduce
-  summarizer.py          title and summary
-  extractor.py           action items, decisions, open questions
-  vector_store.py        Chroma collection per meeting
-  rag_engine.py          retrieval + answer generation with sources
-  export.py              Markdown / JSON / text export
-utils/audio_processor.py validation, download, conversion, chunking
+app.py, ui/            Streamlit interface
+main.py                CLI (no Streamlit dependency)
+core/llm/              base (retries, errors, analysis), providers, factory, prompts, schemas
+core/                  config, pipeline, transcriber, vector_store, rag_engine, export, errors
+utils/                 download, validation, conversion, chunking
+tests/unit, tests/integration
 ```
-
-## Technologies
-
-Python 3.10+, FFmpeg, yt-dlp, openai-whisper (PyTorch), Sarvam AI API, Mistral (via LangChain), ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), Streamlit.
 
 ## Installation
 
-1. Install [FFmpeg](https://ffmpeg.org/download.html) (must provide both `ffmpeg` and `ffprobe` on your `PATH`).
-2. Create a virtual environment and install dependencies:
+Requires Python 3.10+ and FFmpeg.
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate        # Windows: .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
+- FFmpeg: `sudo apt install ffmpeg`, `brew install ffmpeg`, or `winget install ffmpeg`.
+- App:
 
-   For a GPU build of PyTorch, install it first following <https://pytorch.org/get-started/locally/>.
-3. Configure environment variables (below).
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env               # Windows: copy .env.example .env
+```
 
-The first run downloads the selected Whisper model and the embedding model (about 90 MB); an internet connection is required for that.
+The first run downloads the Whisper and embedding models.
 
-## Environment variables
+## Providers
 
-Copy `.env.example` to `.env` and fill in your keys. `.env` is git-ignored; never commit it.
-
-| Variable | Required | Default | Purpose |
+| Provider | Key | Default model | Other suggestions |
 |---|---|---|---|
-| `MISTRAL_API_KEY` | yes | - | Summaries, extraction, Q&A |
-| `SARVAM_API_KEY` | Hinglish only | - | Sarvam speech-to-text |
-| `SARVAM_STT_MODEL` | no | `saaras:v2.5` | Sarvam model |
-| `MISTRAL_MODEL` | no | `mistral-small-latest` | Mistral model |
-| `WHISPER_MODEL` | no | `base` | Whisper model size |
-| `WHISPER_DEVICE` | no | `auto` | `auto`, `cpu`, or `cuda` |
-| `CHUNK_MINUTES` | no | `10` | Audio chunk length |
-| `LLM_CHUNK_CHARS` | no | `12000` | Transcript size per LLM call before map-reduce |
-| `CHROMA_DIR` | no | `vector_db` | Where vector indexes are stored |
-| `EMBEDDING_MODEL` | no | `all-MiniLM-L6-v2` | Sentence-transformers model |
+| `gemini` | `GEMINI_API_KEY` | `gemini-3.8-flash` | `gemini-3.5-flash-lite` |
+| `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
+| `openrouter` | `OPENROUTER_API_KEY` | `openrouter/free` | live free-model list in the UI |
+| `ollama` | none | `qwen3.5:4b` (about 3.4 GB) | `llama3.2:3b` (2 GB), `qwen3.5:0.8b` (1.3 GB) |
+
+Model IDs were checked in December 2026. Lineups and free tiers change often, so confirm them on the
+provider's site; any model ID can be entered as a custom one. `openrouter/free` picks a random free
+model per request, so quality varies. Some free services may use your data for training.
+
+### Ollama
+
+Install from <https://ollama.com/download>, start it (`ollama serve` if the desktop app is not
+running), then `ollama pull qwen3.5:4b`. Models are never downloaded automatically. If memory is
+short, use `qwen3.5:0.8b` or lower `OLLAMA_NUM_CTX`.
+
+### Cloud keys
+
+Put keys in `.env` locally, or in Streamlit secrets when deployed
+(`.streamlit/secrets.toml`, same variable names). Only the selected provider's key is needed.
+See `.env.example` for all settings. `MISTRAL_API_KEY` is no longer used.
 
 ## Running
 
-Web app:
-
 ```bash
 streamlit run app.py
+
+python main.py "YOUTUBE_URL" --provider gemini --model gemini-3.8-flash
+python main.py "YOUTUBE_URL" --provider groq --model openai/gpt-oss-120b
+python main.py "YOUTUBE_URL" --provider openrouter --model openrouter/free
+python main.py meeting.mp4 --provider ollama --model qwen3.5:4b --no-chat --export-dir out
 ```
 
-Command line:
+## Testing
 
 ```bash
-python main.py                                   # prompts for source and language
-python main.py "https://www.youtube.com/watch?v=..." --whisper-model tiny
-python main.py meeting.mp4 --language hinglish
-python main.py --help
+pip install -r requirements-dev.txt
+pytest tests/unit
+pytest tests/integration
+E2E_YOUTUBE_URL="https://..." E2E_PROVIDER=ollama pytest -m e2e
 ```
 
-## Choosing a Whisper model
+## Troubleshooting
 
-Pick the model in the Streamlit sidebar, with `--whisper-model` on the CLI, or via `WHISPER_MODEL`. Approximate memory needs (from the Whisper documentation):
+| Message | Fix |
+|---|---|
+| Key rejected | Check the key and that your account can use the model. |
+| Rate limit or quota | Wait, lower `LLM_CHUNK_CHARS`, or switch models. |
+| Model not found | Pick a listed model; for Ollama run `ollama pull`. |
+| Invalid structured output | Use a larger model. |
+| FFmpeg not found | Install it and reopen the terminal. |
+| YouTube download fails | `pip install -U yt-dlp`. |
 
-| Model | Memory | Notes |
-|---|---|---|
-| `tiny` / `base` (default) | ~1 GB | Fast; good for low-spec machines |
-| `small` | ~2 GB | Balanced |
-| `medium` | ~5 GB | More accurate, slow on CPU |
-| `large-v3` / `large` | ~10 GB | Most accurate; a GPU is strongly recommended |
-| `turbo` / `large-v3-turbo` | ~6 GB | Near-large accuracy, faster |
+## Security notes
 
-`.en` variants of `tiny`-`medium` are English-only and slightly more accurate for English. With `WHISPER_DEVICE=auto` a CUDA GPU is used when available, otherwise the CPU. Loaded models are cached for the lifetime of the process.
+- Never commit `.env` or `secrets.toml`. Keys are not written to logs or error messages.
+- Keys configured on a public deployment are used by every visitor: add authentication or omit them.
+- On a shared deployment set `ALLOW_CUSTOM_OLLAMA_URL=false`, so visitors cannot make the server
+  request arbitrary URLs.
+- Transcripts stay in `CHROMA_DIR` until you delete it. Cloud providers receive transcript text.
 
-## Known limitations
+## Limitations
 
-- The Q&A chat answers each question independently; it has no conversation memory.
-- Hinglish mode sends audio to Sarvam's synchronous API in 25-second pieces, so transcript timestamps are per piece, and long recordings take many requests.
-- Whisper transcription is always performed with `language="en"` in English mode; other spoken languages are not supported there.
-- Whisper has no speaker diarization; transcripts do not identify speakers, so action-item owners are only as good as the names spoken in the audio.
-- Vector indexes in `vector_db/` persist across runs and are not deleted automatically (use `core.vector_store.delete_vector_store` or delete the folder).
-- YouTube downloads depend on yt-dlp, which must be kept up to date (`pip install -U yt-dlp`); private or region-locked videos fail.
-- Summaries and answers are generated by an LLM and can contain mistakes.
+No speaker identification; English-mode Whisper only; transcripts and indexes are not managed
+in the UI; LLM output can be wrong.

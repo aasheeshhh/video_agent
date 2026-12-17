@@ -3,3 +3,21 @@ maxUploadSize = 1024
 
 [browser]
 gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+
+[theme]
+baseRadius = "0.4rem"
+
+[theme.light]
+primaryColor = "#0F6E78"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF3F5"
+textColor = "#172229"
+
+[theme.dark]
+primaryColor = "#4DB6C1"
+backgroundColor = "#12191E"
+secondaryBackgroundColor = "#1B252C"
+textColor = "#E6EDF0"

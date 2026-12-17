@@ -123,8 +123,11 @@ def build_vector_store(
         new_documents = [doc for doc in documents if doc.metadata["chunk_id"] not in existing_ids]
         if new_documents:
             store.add_documents(new_documents, ids=[doc.metadata["chunk_id"] for doc in new_documents])
-    except ChromaError as exc:
-        raise VectorStoreError(f"Could not build the vector database: {exc}") from exc
+    except VectorStoreError:
+        raise
+    except Exception as exc:  # Chroma, disk, and embedding failures share no base class
+        logger.error("Vector store build failed: %s", type(exc).__name__)
+        raise VectorStoreError("Could not build the vector database. Check disk space and CHROMA_DIR.") from exc
 
     logger.info("Vector store %s ready with %d chunk(s)", collection_name(meeting_id), len(documents))
     return store

@@ -9,11 +9,13 @@ yt-dlp>=2024.4.9              # download audio from YouTube URLs (keep up to dat
 openai-whisper>=20231117
 torch>=2.2.0
 
-# LLM orchestration (Mistral)
+# LLM providers and text splitting
 langchain-core>=0.2.0
-langchain-mistralai>=0.1.0
 langchain-text-splitters>=0.2.0
-httpx>=0.25.0
+google-genai>=1.0.0
+groq>=0.30.0
+openai>=1.50.0
+pydantic>=2.7.0
 
 # RAG
 chromadb>=0.5.0
@@ -22,6 +24,6 @@ langchain-huggingface>=0.0.3
 sentence-transformers>=3.0.0
 
 # UI and utilities
-streamlit>=1.40.0
+streamlit>=1.50.0
 python-dotenv>=1.0.0
 requests>=2.32.0
